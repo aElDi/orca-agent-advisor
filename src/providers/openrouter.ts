@@ -50,8 +50,8 @@ export async function runOpenRouter(
     headers: {
       'content-type': 'application/json',
       authorization: `Bearer ${apiKey}`,
-      'http-referer': 'https://orca.dev',
-      'x-title': 'Orca Agent Advisor'
+      'http-referer': 'https://github.com/aElDi/orca-agent-advisor',
+      'x-title': 'Agent Advisor for Orca'
     },
     body: JSON.stringify({
       model: req.model,

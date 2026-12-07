@@ -12,6 +12,10 @@ export type ProviderRequest = {
   userMessage: string
   cwd?: string | null
   timeoutMs?: number
+  hostLaunchAgent?: (params: { agent: string; prompt: string }) => Promise<{ terminalId: string }>
+  hostListAgents?: () => Promise<
+    { terminalId: string | null; sessionId?: string | null; state: string }[]
+  >
 }
 
 export type ProviderResponse = {

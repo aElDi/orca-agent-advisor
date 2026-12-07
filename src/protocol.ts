@@ -1,5 +1,7 @@
 import type {
   AdvisorLevel,
+  AgentIntegrationActionResult,
+  AgentIntegrationPreview,
   ApiBackendId,
   BackendId,
   ConsultSource,
@@ -100,6 +102,18 @@ declare module 'orca' {
     'advisor.installSkill': {
       input: Record<string, never> | undefined
       output: { ok: boolean; path: string; message: string }
+    }
+    'advisor.previewSetup': {
+      input: { workspaceId?: string } | undefined
+      output: AgentIntegrationPreview
+    }
+    'advisor.connectAgents': {
+      input: { workspaceId?: string } | undefined
+      output: AgentIntegrationActionResult
+    }
+    'advisor.disconnectAgents': {
+      input: { workspaceId?: string } | undefined
+      output: AgentIntegrationActionResult
     }
   }
 

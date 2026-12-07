@@ -4,7 +4,7 @@
   "pluginApi": 1,
   "id": "agent-advisor",
   "name": "Agent Advisor",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Two-tier second-opinion advisor for Orca agents with invisible headless routing (Claude Code /advisor style), live model & effort selection, persistent workspace threads, and automatic MCP setup.",
   "author": {
     "name": "aElDi",
@@ -24,6 +24,7 @@
   "capabilities": [
     { "kind": "workspace:read" },
     { "kind": "agent:read" },
+    { "kind": "agent:launch" },
     { "kind": "terminal:read" },
     { "kind": "terminal:send" },
     { "kind": "storage:own" },
@@ -85,6 +86,11 @@
         "id": "advisor.toggleLoopDetector",
         "title": "Advisor: Toggle Loop Detection",
         "when": "global"
+      },
+      {
+        "id": "advisor.disconnectAgents",
+        "title": "Advisor: Disconnect Agents",
+        "when": "global"
       }
     ],
     "keybindings": [
@@ -123,10 +129,10 @@
       },
       {
         "key": "autoConnectAgents",
-        "title": "Автоподключение MCP и /advisor · Auto-connect agents & skill",
-        "description": "Автоматически регистрирует MCP-инструмент advisor во все установленные агенты (Claude, Codex, OpenCode, Grok, Gemini, Antigravity, Kilo, Cline) и ставит скилл /advisor при запуске. / Auto-registers MCP and /advisor skill on startup.",
+        "title": "Подключение агентов вручную · Manual agent setup only",
+        "description": "По умолчанию выключено — плагин не меняет конфиги агентов при запуске. Используйте раздел «Агенты и MCP» в панели Advisor для просмотра файлов, подключения и отключения. / Off by default; use the Advisor panel to inspect files, connect, or disconnect agents.",
         "type": "boolean",
-        "default": true
+        "default": false
       },
       {
         "key": "backend",

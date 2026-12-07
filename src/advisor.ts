@@ -49,6 +49,10 @@ export type ConsultInput = {
   settings: AdvisorSettings
   storage: StorageApi
   secrets: SecretsApi
+  hostLaunchAgent?: (params: { agent: string; prompt: string }) => Promise<{ terminalId: string }>
+  hostListAgents?: () => Promise<
+    { terminalId: string | null; sessionId?: string | null; state: string }[]
+  >
 }
 
 export type ConsultOutcome = {
@@ -170,7 +174,9 @@ export class AdvisorEngine {
             systemPrompt,
             history,
             userMessage,
-            cwd: input.workspacePath
+            cwd: input.workspacePath,
+            hostLaunchAgent: input.hostLaunchAgent,
+            hostListAgents: input.hostListAgents
           },
           controller.signal
         )

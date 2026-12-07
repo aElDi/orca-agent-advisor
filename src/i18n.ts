@@ -40,6 +40,17 @@ export type UiStrings = {
   reapproveHint: string
   recentHeading: (count: number) => string
   sendToTerminalBtn: string
+  integrationsTitle: string
+  integrationsHint: string
+  connectAgentsBtn: string
+  disconnectAgentsBtn: string
+  connectingBtn: string
+  disconnectingBtn: string
+  statusWillUpdate: string
+  statusConnected: string
+  statusConflict: string
+  statusInvalidJson: string
+  noTargetsFound: string
 }
 
 const EN: UiStrings = {
@@ -83,7 +94,18 @@ const EN: UiStrings = {
   retryBtn: 'Retry',
   reapproveHint: 'Plugin files updated — approve reload in Orca to reconnect.',
   recentHeading: (count) => `Recent advice (${count})`,
-  sendToTerminalBtn: 'Send to terminal'
+  sendToTerminalBtn: 'Send to terminal',
+  integrationsTitle: 'Agent integrations',
+  integrationsHint: 'Files below are modified only when you press Connect or Disconnect.',
+  connectAgentsBtn: 'Connect agents',
+  disconnectAgentsBtn: 'Disconnect agents',
+  connectingBtn: 'Connecting...',
+  disconnectingBtn: 'Disconnecting...',
+  statusWillUpdate: 'Will update',
+  statusConnected: 'Connected',
+  statusConflict: 'Skipped (other)',
+  statusInvalidJson: 'Skipped (JSON)',
+  noTargetsFound: 'No local agent configs detected.'
 }
 
 const RU: UiStrings = {
@@ -127,7 +149,18 @@ const RU: UiStrings = {
   retryBtn: 'Повторить',
   reapproveHint: 'Плагин обновился — подтвердите перезагрузку в Orca.',
   recentHeading: (count) => `Последние советы (${count})`,
-  sendToTerminalBtn: 'В терминал'
+  sendToTerminalBtn: 'В терминал',
+  integrationsTitle: 'Подключение агентов',
+  integrationsHint: 'Файлы ниже изменяются только после нажатия «Подключить» или «Отключить».',
+  connectAgentsBtn: 'Подключить агенты',
+  disconnectAgentsBtn: 'Отключить агенты',
+  connectingBtn: 'Подключение...',
+  disconnectingBtn: 'Отключение...',
+  statusWillUpdate: 'Обновится',
+  statusConnected: 'Подключён',
+  statusConflict: 'Пропуск (чужой)',
+  statusInvalidJson: 'Пропуск (JSON)',
+  noTargetsFound: 'Конфиги локальных агентов не найдены.'
 }
 
 export function getStrings(locale: string): UiStrings {

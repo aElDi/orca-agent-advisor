@@ -125,6 +125,18 @@ function parseModelsCacheJson(raw: unknown): ModelOption[] {
   return out
 }
 
+function parseHttpBaseUrl(raw: string): string | null {
+  const trimmed = raw.trim()
+  if (!trimmed) return null
+  try {
+    const parsed = new URL(trimmed)
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null
+    return trimmed.replace(/\/+$/, '')
+  } catch {
+    return null
+  }
+}
+
 export async function listClaudeCliModels(
   settingsPath = path.join(os.homedir(), '.claude', 'settings.json')
 ): Promise<ModelCatalogResult> {
@@ -154,9 +166,9 @@ export async function listClaudeCliModels(
       }
     }
 
-    const baseUrl = typeof env.ANTHROPIC_BASE_URL === 'string' ? env.ANTHROPIC_BASE_URL.trim() : ''
-    if (baseUrl) {
-      const cleanBase = baseUrl.replace(/\/+$/, '')
+    const baseUrlRaw = typeof env.ANTHROPIC_BASE_URL === 'string' ? env.ANTHROPIC_BASE_URL : ''
+    const cleanBase = parseHttpBaseUrl(baseUrlRaw)
+    if (cleanBase) {
       const modelsUrl = cleanBase.endsWith('/v1') ? `${cleanBase}/models` : `${cleanBase}/v1/models`
       const headers: Record<string, string> = { accept: 'application/json' }
       const token = typeof env.ANTHROPIC_API_KEY === 'string' ? env.ANTHROPIC_API_KEY.trim() : ''

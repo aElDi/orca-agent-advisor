@@ -1,6 +1,7 @@
 import { defineCheck } from 'orca/testing'
 import {
   DEFAULT_SETTINGS,
+  type AgentIntegrationPreview,
   type ModelCatalogResult,
   type SetupStatus,
   type WorkspaceSnapshot
@@ -137,8 +138,39 @@ const sampleSetup: SetupStatus = {
   savedKeys: { openrouter: true, anthropic: false, openai: false },
   agents: [],
   workspaceMcpJson: { path: 'C:/repo/.mcp.json', configured: false },
-  globalSkill: { path: 'C:/Users/demo/.agents/skills/advisor/SKILL.md', installed: true },
+  globalSkill: { path: 'C:/Users/demo/.agents/skills/orca-agent-advisor/SKILL.md', installed: true },
   manualSnippetJson: '{}'
+}
+
+const samplePreview: AgentIntegrationPreview = {
+  connectedCount: 1,
+  pendingCount: 2,
+  targets: [
+    {
+      id: 'codex',
+      label: 'Codex CLI',
+      kind: 'mcp',
+      filePath: 'C:/Users/demo/.codex/config.toml',
+      status: 'connected',
+      detail: 'Connected'
+    },
+    {
+      id: 'grok',
+      label: 'Grok',
+      kind: 'mcp',
+      filePath: 'C:/Users/demo/.grok/config.toml',
+      status: 'ready',
+      detail: 'Will add [mcp_servers.advisor]'
+    },
+    {
+      id: 'skill:global',
+      label: 'Skill /orca-agent-advisor',
+      kind: 'skill',
+      filePath: 'C:/Users/demo/.agents/skills/orca-agent-advisor/SKILL.md',
+      status: 'ready',
+      detail: 'Will write orca-agent-advisor/SKILL.md'
+    }
+  ]
 }
 
 const baseResults = {
@@ -156,6 +188,7 @@ export default defineCheck({
     requests: {
       'advisor.getState': makeSnapshot({ thread: null }),
       'advisor.getSetupStatus': sampleSetup,
+      'advisor.previewSetup': samplePreview,
       'advisor.listModels': sampleModels
     }
   },
@@ -164,6 +197,7 @@ export default defineCheck({
     requests: {
       'advisor.getState': makeSnapshot(),
       'advisor.getSetupStatus': sampleSetup,
+      'advisor.previewSetup': samplePreview,
       'advisor.listModels': sampleModels
     }
   },
@@ -174,6 +208,7 @@ export default defineCheck({
         settings: { ...DEFAULT_SETTINGS, enabled: false }
       }),
       'advisor.getSetupStatus': sampleSetup,
+      'advisor.previewSetup': samplePreview,
       'advisor.listModels': sampleModels
     }
   },
@@ -191,6 +226,7 @@ export default defineCheck({
         }
       }),
       'advisor.getSetupStatus': sampleSetup,
+      'advisor.previewSetup': samplePreview,
       'advisor.listModels': sampleModels
     }
   },
@@ -208,6 +244,7 @@ export default defineCheck({
         }
       }),
       'advisor.getSetupStatus': sampleSetup,
+      'advisor.previewSetup': samplePreview,
       'advisor.listModels': sampleModels
     }
   },
@@ -226,6 +263,7 @@ export default defineCheck({
         }
       }),
       'advisor.getSetupStatus': sampleSetup,
+      'advisor.previewSetup': samplePreview,
       'advisor.listModels': sampleModels
     }
   }

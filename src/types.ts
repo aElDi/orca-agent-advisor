@@ -93,7 +93,7 @@ export type AdvisorSettings = {
 export const DEFAULT_SETTINGS: AdvisorSettings = {
   enabled: true,
   advisorLevel: 'balanced',
-  autoConnectAgents: true,
+  autoConnectAgents: false,
   backend: 'orca-agent',
   orcaAgent: 'codex',
   modelPreset: 'default',
@@ -318,6 +318,31 @@ export type ModelsByBackend = Record<string, string>
 export type AutoSetupSummary = {
   connectedAgents: string[]
   skillInstalled: boolean
+}
+
+export type IntegrationTargetStatus = 'ready' | 'connected' | 'conflict' | 'invalid_config'
+
+export type AgentIntegrationTarget = {
+  id: string
+  label: string
+  kind: 'mcp' | 'skill'
+  filePath: string
+  status: IntegrationTargetStatus
+  detail: string
+}
+
+export type AgentIntegrationPreview = {
+  targets: AgentIntegrationTarget[]
+  connectedCount: number
+  pendingCount: number
+}
+
+export type AgentIntegrationActionResult = {
+  ok: boolean
+  changed: string[]
+  skipped: string[]
+  errors: string[]
+  message: string
 }
 
 export type WorkspaceSnapshot = {

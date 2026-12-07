@@ -30,7 +30,7 @@ Everything happens quietly behind the scenes. Your working agent calls the `advi
 - [Providers & Models](#providers--models)
 - [Advisor Levels](#advisor-levels)
 - [Installation](#installation)
-- [Automatic Setup](#automatic-setup)
+- [Connecting & Disconnecting Agents](#connecting--disconnecting-agents)
 - [Commands & Settings](#commands--settings)
 - [Security](#security)
 - [Development](#development)
@@ -65,7 +65,7 @@ When the executor agent asks for advice, the worker automatically gathers `git s
 - **Minimal control panel** — Click **Advisor** in Orca's status bar or press `Mod+Shift+A` to toggle it on/off, pick a provider, choose a model, adjust reasoning effort, and set how often it steps in.
 - **Real model lists, never stale defaults** — Reads your actual available models directly from local agent caches, CLIs, or live APIs.
 - **Independent Thinking / Effort control** — Tune reasoning depth (`low`, `medium`, `high`, `xhigh`, `max`) right beside the model picker without overwriting it when switching frequency presets.
-- **Automatic MCP & `/advisor` setup** — Registers the `advisor` tool across your installed agents and installs the global `/advisor` skill automatically on startup.
+- **Explicit, reversible agent setup** — The plugin never modifies other agents' configs on startup. Inspect exact file paths in the panel, connect when ready, and disconnect cleanly anytime.
 - **Built-in guardrails** — Soft per-turn call budget, loop detection when an agent repeats failing commands, and optional diff review checks after large edits.
 - **Zero runtime dependencies** — Pure TypeScript, Node.js built-ins, and native Orca Components UI with English and Russian localization.
 
@@ -130,15 +130,27 @@ Open the panel anytime from the **Advisor** button in Orca's bottom bar or via `
 
 ---
 
-## Automatic Setup
+## Connecting & Disconnecting Agents
 
-On startup, with `autoConnectAgents` enabled by default, the worker handles all wiring automatically:
+Agent Advisor **does not touch any external agent configs on startup**. When you are ready to wire up your local agents:
 
-1. Launches an authenticated loopback IPC bridge on `127.0.0.1` with a per-session random bearer token.
-2. Registers the `advisor` stdio MCP server across every installed agent it detects on your machine: **Claude Code**, **Codex CLI**, **OpenCode**, **Grok**, **Gemini CLI**, **Antigravity**, **Cline**, and **Kilocode**.
-3. Installs the `/advisor` skill to `~/.agents/skills/advisor/SKILL.md` and syncs it into installed agent skill directories.
+1. Open the **Advisor** panel and expand **Agent integrations**.
+2. Review the exact file paths that will be updated — any config with invalid JSON/JSONC comments or an existing `advisor` entry belonging to another server is automatically skipped.
+3. Click **Connect agents** to atomically register the `advisor` stdio MCP server and install the namespaced `/orca-agent-advisor` skill.
 
-If you prefer managing agent configs manually, disable **Auto-connect agents & skill** in Orca Settings.
+### Uninstall & Manual Cleanup
+
+Before disabling or removing the plugin, click **Disconnect agents** in the panel or run the command palette action **`Advisor: Disconnect Agents`**. This removes only Agent Advisor's own MCP entries and its managed `orca-agent-advisor/SKILL.md` files without touching unrelated configs or user-authored skills.
+
+If you already uninstalled the plugin and want to clean up manually:
+
+- **Claude Code:** `claude mcp remove --scope user advisor` (or remove `mcpServers.advisor` from `~/.claude.json`)
+- **Codex CLI:** `codex mcp remove advisor` (or remove the `[mcp_servers.advisor]` block from `~/.codex/config.toml`)
+- **Grok:** `grok mcp remove --scope user advisor` (or remove `[mcp_servers.advisor]` from `~/.grok/config.toml`)
+- **OpenCode / Kilocode:** remove `mcp.advisor` from `~/.config/opencode/opencode.json` or `~/.config/kilo/kilo.json`
+- **Gemini / Antigravity / Cline:** remove `mcpServers.advisor` from `~/.gemini/settings.json`, `~/.gemini/antigravity/mcp_config.json`, or `~/.cline/data/settings/cline_mcp_settings.json`
+- **Skills:** delete `~/.agents/skills/orca-agent-advisor/SKILL.md` (and any mirrored `skills/orca-agent-advisor/SKILL.md` inside `~/.codex`, `~/.grok`, `~/.gemini`, or `~/.claude`)
+- **IPC file:** delete `~/.orca-agent-advisor/ipc.json`
 
 ---
 
@@ -152,6 +164,7 @@ If you prefer managing agent configs manually, disable **Auto-connect agents & s
 | `Advisor: Start New Thread` | — | Clears the current workspace's advisor history |
 | `Advisor: Reset Turn Call Budget` | — | Resets the per-turn autonomous MCP call counter |
 | `Advisor: Toggle Loop Detection` | — | Turns `agent.tool.after` loop monitoring on or off |
+| `Advisor: Disconnect Agents` | — | Removes Agent Advisor's own MCP entries and skill copies |
 
 Advanced options — custom OpenAI-compatible base URL, diff size caps, secret redaction, notifications, and additional system instructions — are available in **Orca Settings → Agent Advisor** in both English and Russian.
 
@@ -160,8 +173,10 @@ Advanced options — custom OpenAI-compatible base URL, diff size caps, secret r
 ## Security
 
 - **Strict read-only execution** — Advisors run sandboxed or tool-less and cannot edit files or run mutating commands.
+- **No silent external config edits** — External agent configs and skills are only written after explicit user action, using atomic temp-file + rename writes, and unparseable JSON or foreign entries are skipped rather than overwritten.
 - **No recursive self-calls** — Headless Codex and Claude advisor subprocesses strip the `advisor` MCP tool automatically.
 - **Secret redaction & path safety** — Common API keys, bearer tokens, and private keys are masked before leaving the machine; sensitive files such as `.env`, `.pem`, and `.key` are skipped, and file reads are locked inside the workspace root.
+- **Claude model discovery transparency** — When using the Claude provider, the plugin reads `ANTHROPIC_BASE_URL` and `ANTHROPIC_API_KEY` from `~/.claude/settings.json` solely to query `<ANTHROPIC_BASE_URL>/v1/models` on your own configured `http`/`https` endpoint.
 - **Encrypted API keys** — Optional API keys are stored exclusively in the OS keyring via Orca's `secrets` API.
 - **Loopback-only bridge** — Local IPC binds strictly to `127.0.0.1` with constant-time bearer token verification.
 

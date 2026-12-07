@@ -36,8 +36,10 @@ import {
   isApiBackend,
   resolveEffectiveModel,
   type AdvisorLevel,
+  type AgentIntegrationPreview,
   type ApiBackendId,
   type BackendId,
+  type IntegrationTargetStatus,
   type ModelCatalogResult,
   type ReasoningEffort,
   type SetupStatus,
@@ -50,6 +52,8 @@ const CUSTOM_MODEL_SENTINEL = '__custom__'
 
 const snapshotAtom = atom<WorkspaceSnapshot | null>('snapshot', null)
 const setupAtom = atom<SetupStatus | null>('setup', null)
+const previewAtom = atom<AgentIntegrationPreview | null>('preview', null)
+const integrationsOpenAtom = atom<boolean | null>('integrationsOpen', null)
 const modelCatalogAtom = atom<ModelCatalogResult | null>('modelCatalog', null)
 const modelsLoadingAtom = atom('modelsLoading', false)
 const loadErrorAtom = atom<string | null>('loadError', null)
@@ -127,6 +131,70 @@ async function refreshSetup(): Promise<void> {
   }
 }
 
+async function refreshPreview(): Promise<void> {
+  try {
+    const wsId = read(snapshotAtom)?.workspaceId
+    const res = await plugin.request(
+      'advisor.previewSetup',
+      wsId ? { workspaceId: wsId } : undefined,
+      { timeoutMs: 10_000 }
+    )
+    set(previewAtom, res)
+  } catch {
+    // non-fatal
+  }
+}
+
+async function connectAgents(): Promise<void> {
+  set(feedbackAtom, null)
+  set(busyAtom, 'connectAgents')
+  try {
+    const wsId = read(snapshotAtom)?.workspaceId
+    const res = await plugin.request(
+      'advisor.connectAgents',
+      wsId ? { workspaceId: wsId } : undefined,
+      { timeoutMs: 30_000 }
+    )
+    set(feedbackAtom, {
+      tone: res.ok && res.skipped.length === 0 ? 'success' : res.ok ? 'warning' : 'danger',
+      text: res.message
+    })
+    await Promise.all([refreshState(), refreshPreview()])
+  } catch (err) {
+    set(feedbackAtom, {
+      tone: 'danger',
+      text: err instanceof Error ? err.message : 'Failed to connect agents.'
+    })
+  } finally {
+    set(busyAtom, null)
+  }
+}
+
+async function disconnectAgents(): Promise<void> {
+  set(feedbackAtom, null)
+  set(busyAtom, 'disconnectAgents')
+  try {
+    const wsId = read(snapshotAtom)?.workspaceId
+    const res = await plugin.request(
+      'advisor.disconnectAgents',
+      wsId ? { workspaceId: wsId } : undefined,
+      { timeoutMs: 30_000 }
+    )
+    set(feedbackAtom, {
+      tone: res.ok ? 'neutral' : 'danger',
+      text: res.message
+    })
+    await Promise.all([refreshState(), refreshPreview()])
+  } catch (err) {
+    set(feedbackAtom, {
+      tone: 'danger',
+      text: err instanceof Error ? err.message : 'Failed to disconnect agents.'
+    })
+  } finally {
+    set(busyAtom, null)
+  }
+}
+
 async function refreshState(): Promise<WorkspaceSnapshot | null> {
   try {
     const snap = await plugin.request('advisor.getState', undefined, { timeoutMs: 15_000 })
@@ -150,6 +218,7 @@ async function refreshAll(): Promise<void> {
     if (isApiBackend(snap.settings.backend)) {
       void refreshSetup()
     }
+    void refreshPreview()
     if (!lastCatalogKey) {
       void refreshModels(snap.settings.backend, snap.settings.orcaAgent, false)
     }
@@ -329,10 +398,23 @@ function clipText(text: string, maxChars = 4000): string {
   return text.length <= maxChars ? text : `${text.slice(0, maxChars)}\n\n...`
 }
 
+function statusToneFor(status: IntegrationTargetStatus): Tone {
+  switch (status) {
+    case 'connected':
+      return 'success'
+    case 'ready':
+      return 'accent'
+    case 'conflict':
+    case 'invalid_config':
+      return 'warning'
+  }
+}
+
 export default function Panel() {
   const t = getStrings(env.locale)
   const snap = read(snapshotAtom)
   const setupStatus = read(setupAtom)
+  const preview = read(previewAtom)
   const catalog = read(modelCatalogAtom)
   const modelsLoading = read(modelsLoadingAtom)
   const loadError = read(loadErrorAtom)
@@ -764,6 +846,73 @@ export default function Panel() {
           </Stack>
         </Collapsible>
       ) : null}
+
+      <Separator />
+
+      {/* 5. Explicit Agent MCP & Skill integrations (shows exact files before writing) */}
+      <Collapsible
+        title={t.integrationsTitle}
+        open={
+          read(integrationsOpenAtom) ??
+          Boolean(preview && preview.connectedCount === 0 && preview.pendingCount > 0)
+        }
+        onChange={(nextOpen) => set(integrationsOpenAtom, nextOpen)}
+      >
+        <Stack gap="sm">
+          <Text size="xs" muted>
+            {t.integrationsHint}
+          </Text>
+
+          {preview && preview.targets.length > 0 ? (
+            <Stack gap="xs">
+              {preview.targets.map((item) => (
+                <Stack key={item.id} gap="none">
+                  <Row justify="between" align="center" gap="xs">
+                    <Text size="xs" weight="medium">
+                      {item.label}
+                    </Text>
+                    <Badge tone={statusToneFor(item.status)}>
+                      {item.status === 'connected'
+                        ? t.statusConnected
+                        : item.status === 'ready'
+                          ? t.statusWillUpdate
+                          : item.status === 'conflict'
+                            ? t.statusConflict
+                            : t.statusInvalidJson}
+                    </Badge>
+                  </Row>
+                  <Text size="xs" muted truncate>
+                    {item.filePath}
+                  </Text>
+                </Stack>
+              ))}
+            </Stack>
+          ) : (
+            <Text size="xs" muted>
+              {t.noTargetsFound}
+            </Text>
+          )}
+
+          <Row gap="xs" wrap>
+            <Button
+              size="xs"
+              tone="accent"
+              disabled={busy === 'connectAgents' || busy === 'disconnectAgents'}
+              onPress={connectAgents}
+            >
+              {busy === 'connectAgents' ? t.connectingBtn : t.connectAgentsBtn}
+            </Button>
+            <Button
+              size="xs"
+              variant="outline"
+              disabled={busy === 'connectAgents' || busy === 'disconnectAgents'}
+              onPress={disconnectAgents}
+            >
+              {busy === 'disconnectAgents' ? t.disconnectingBtn : t.disconnectAgentsBtn}
+            </Button>
+          </Row>
+        </Stack>
+      </Collapsible>
     </Stack>
   )
 }

@@ -12,7 +12,15 @@ import {
   type IpcConsultResult,
   type IpcServerHandle
 } from './ipc'
-import { ensureAutoSetup, getSetupStatus, installGlobalSkill, installMcpTarget } from './mcp-setup'
+import {
+  connectAllAgents,
+  disconnectAllAgents,
+  getSetupStatus,
+  inspectConnectedSummary,
+  installGlobalSkill,
+  installMcpTarget,
+  previewAgentSetup
+} from './mcp-setup'
 import { clearModelCatalogCache, listModelsForBackend } from './models'
 import { secretKeyForBackend, testProviderConnection } from './providers'
 import { listInstalledOrcaAgents, openAdvisorPanel } from './providers/orca-agent'
@@ -386,7 +394,23 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
           terminalLines,
           settings,
           storage: orca.storage,
-          secrets: orca.secrets
+          secrets: orca.secrets,
+          ...(orca.host.has('agent.launch')
+            ? {
+                hostLaunchAgent: ({ agent, prompt }) =>
+                  orca.host.call('agent.launch', {
+                    workspaceId: ws.workspaceId!,
+                    agent,
+                    prompt
+                  }),
+                hostListAgents: async () => {
+                  const res = await orca.host.call('agents.list', {
+                    workspaceId: ws.workspaceId!
+                  })
+                  return res.agents ?? []
+                }
+              }
+            : {})
         },
         externalSignal
       )
@@ -776,11 +800,44 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
 
     orca.panels.handle('advisor.installMcp', async (input) => {
       const ws = await resolveWorkspace(input.workspaceId)
-      return installMcpTarget(input.target, ws.path)
+      const res = await installMcpTarget(input.target, ws.path)
+      autoSetupSummary = await inspectConnectedSummary().catch(() => autoSetupSummary)
+      await broadcastState(focusedWorkspaceId)
+      return res
     }),
 
     orca.panels.handle('advisor.installSkill', async () => {
-      return installGlobalSkill()
+      const res = await installGlobalSkill()
+      autoSetupSummary = await inspectConnectedSummary().catch(() => autoSetupSummary)
+      await broadcastState(focusedWorkspaceId)
+      return { ok: res.ok, path: res.path, message: res.message }
+    }),
+
+    orca.panels.handle('advisor.previewSetup', async (input) => {
+      const ws = await resolveWorkspace(input?.workspaceId)
+      return previewAgentSetup({ workspacePath: ws.path })
+    }),
+
+    orca.panels.handle('advisor.connectAgents', async (input) => {
+      const ws = await resolveWorkspace(input?.workspaceId)
+      const res = await connectAllAgents({
+        workspacePath: ws.path,
+        log: (m) => orca.log(m)
+      })
+      autoSetupSummary = await inspectConnectedSummary().catch(() => autoSetupSummary)
+      await broadcastState(focusedWorkspaceId)
+      return res
+    }),
+
+    orca.panels.handle('advisor.disconnectAgents', async (input) => {
+      const ws = await resolveWorkspace(input?.workspaceId)
+      const res = await disconnectAllAgents({
+        workspacePath: ws.path,
+        log: (m) => orca.log(m)
+      })
+      autoSetupSummary = await inspectConnectedSummary().catch(() => autoSetupSummary)
+      await broadcastState(focusedWorkspaceId)
+      return res
     })
   )
 
@@ -790,9 +847,7 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
       // Opens the Advisor sidebar panel directly without popping up a command output modal.
       orca.log('command advisor.open invoked')
       if (process.env.AGENT_ADVISOR_DISABLE_IPC !== '1') {
-        const res = await openAdvisorPanel('local.agent-advisor', 'advisor-panel', (m) =>
-          orca.log(m)
-        ).catch((err) => ({
+        const res = await openAdvisorPanel('advisor-panel', (m) => orca.log(m)).catch((err) => ({
           ok: false,
           error: err instanceof Error ? err.message : String(err)
         }))
@@ -806,6 +861,17 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
         }
       }
       return undefined
+    }),
+
+    orca.commands.register('advisor.disconnectAgents', async () => {
+      const ws = await resolveWorkspace()
+      const res = await disconnectAllAgents({
+        workspacePath: ws.path,
+        log: (m) => orca.log(m)
+      })
+      autoSetupSummary = await inspectConnectedSummary().catch(() => autoSetupSummary)
+      await broadcastState(focusedWorkspaceId)
+      return res.message
     }),
 
     orca.commands.register('advisor.consult', async (_args, context) => {
@@ -1093,18 +1159,13 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
   )
   await broadcastState(focusedWorkspaceId)
 
-  // Auto-connect installed local agents & install /advisor skill in the background (zero-config)
-  if (!disableIpc && cachedSettings.autoConnectAgents) {
-    void ensureAutoSetup((m) => orca.log(m))
+  // Read-only inspection of already-connected agents (never writes external configs on startup)
+  if (!disableIpc) {
+    void inspectConnectedSummary()
       .then(async (summary) => {
         autoSetupSummary = summary
-        orca.log(
-          `Auto-setup ready: agents=[${summary.connectedAgents.join(', ')}], skill=${summary.skillInstalled}`
-        )
         await broadcastState(focusedWorkspaceId)
       })
-      .catch((err) => {
-        orca.log(`Auto-setup error: ${err instanceof Error ? err.message : String(err)}`)
-      })
+      .catch(() => undefined)
   }
 }

@@ -3,6 +3,7 @@ import * as panelModule from './panel'
 import {
   DEFAULT_SETTINGS,
   type AdvisorLevel,
+  type AgentIntegrationPreview,
   type ModelCatalogResult,
   type SetupStatus,
   type WorkspaceSnapshot
@@ -95,13 +96,38 @@ const mockCatalog: ModelCatalogResult = {
   ]
 }
 
+const mockPreview: AgentIntegrationPreview = {
+  connectedCount: 0,
+  pendingCount: 2,
+  targets: [
+    {
+      id: 'codex',
+      label: 'Codex CLI',
+      kind: 'mcp',
+      filePath: 'C:/tmp/.codex/config.toml',
+      status: 'ready',
+      detail: 'Will add [mcp_servers.advisor]'
+    },
+    {
+      id: 'skill:global',
+      label: 'Skill /orca-agent-advisor',
+      kind: 'skill',
+      filePath: 'C:/tmp/.agents/skills/orca-agent-advisor/SKILL.md',
+      status: 'ready',
+      detail: 'Will write orca-agent-advisor/SKILL.md'
+    }
+  ]
+}
+
 describe('agent-advisor minimal panel', () => {
   test('toggles on/off, switches unified provider + model, selects advisor level, and shows live auto-setup', async () => {
     const captured = {
       enabled: null as boolean | null,
       provider: null as { backend: string; orcaAgent?: string } | null,
       model: null as string | null,
-      level: null as AdvisorLevel | null
+      level: null as AdvisorLevel | null,
+      connected: false,
+      disconnected: false
     }
     let currentSnap = makeSnapshot()
 
@@ -109,6 +135,15 @@ describe('agent-advisor minimal panel', () => {
       requests: {
         'advisor.getState': () => currentSnap,
         'advisor.getSetupStatus': () => mockSetup,
+        'advisor.previewSetup': () => mockPreview,
+        'advisor.connectAgents': () => {
+          captured.connected = true
+          return { ok: true, changed: ['Codex CLI'], skipped: [], errors: [], message: 'Connected: Codex CLI' }
+        },
+        'advisor.disconnectAgents': () => {
+          captured.disconnected = true
+          return { ok: true, changed: ['Codex CLI'], skipped: [], errors: [], message: 'Disconnected: Codex CLI' }
+        },
         'advisor.listModels': (input) => ({
           ...mockCatalog,
           backend: (input?.backend ?? currentSnap.settings.backend) as ModelCatalogResult['backend'],
@@ -178,6 +213,13 @@ describe('agent-advisor minimal panel', () => {
     await mounted.select({ label: 'Advisor level' }, 'frequent')
     assert.equal(captured.level, 'frequent')
 
+    // Explicit connect & disconnect buttons in Agent integrations section
+    await mounted.press({ text: 'Connect agents' })
+    assert.equal(captured.connected, true)
+
+    await mounted.press({ text: 'Disconnect agents' })
+    assert.equal(captured.disconnected, true)
+
     // Toggle On/Off switch
     await mounted.toggle({ label: 'On' })
     assert.equal(captured.enabled, false)
@@ -193,6 +235,7 @@ describe('agent-advisor minimal panel', () => {
       requests: {
         'advisor.getState': () => makeSnapshot(),
         'advisor.getSetupStatus': () => mockSetup,
+        'advisor.previewSetup': () => mockPreview,
         'advisor.listModels': () => mockCatalog
       }
     })

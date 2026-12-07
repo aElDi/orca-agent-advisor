@@ -164,21 +164,58 @@ export async function listInstalledOrcaAgents(
   return cachedInstalledAgents?.agents ?? []
 }
 
+let cachedPluginKey: string | null = null
+
+export async function resolveOwnPluginKey(pluginId = 'agent-advisor'): Promise<string[]> {
+  const suffix = `.${pluginId}`
+  if (cachedPluginKey) {
+    return [cachedPluginKey]
+  }
+
+  const res = await runOrcaJson(['plugin', 'list'], { timeoutMs: 6_000 })
+  if (res.ok && Array.isArray(res.result?.plugins)) {
+    const matches = (res.result.plugins as unknown[])
+      .filter((p): p is Record<string, unknown> => Boolean(p && typeof p === 'object'))
+      .filter((p) => typeof p.pluginKey === 'string' && p.pluginKey.endsWith(suffix))
+
+    const running = matches.find((p) => p.status === 'running')
+    const picked = running ?? matches[0]
+    if (picked && typeof picked.pluginKey === 'string') {
+      cachedPluginKey = picked.pluginKey
+      return [picked.pluginKey]
+    }
+  }
+
+  return [`aeldi.${pluginId}`, `local.${pluginId}`]
+}
+
 export async function openAdvisorPanel(
-  pluginKey = 'local.agent-advisor',
   panelId = 'advisor-panel',
   log?: (msg: string) => void
 ): Promise<{ ok: boolean; error?: string }> {
-  const res = await runOrcaJson(['plugin', 'open', pluginKey, '--panel', panelId], {
-    timeoutMs: 8_000
-  })
-  if (!res.ok) {
+  const keys = await resolveOwnPluginKey('agent-advisor')
+  let lastError = 'Could not open Advisor panel.'
+
+  for (const key of keys) {
+    const res = await runOrcaJson(['plugin', 'open', key, '--panel', panelId], {
+      timeoutMs: 8_000
+    })
+    if (res.ok) {
+      cachedPluginKey = key
+      log?.(`openAdvisorPanel succeeded -> ${key}/${panelId}`)
+      return { ok: true }
+    }
     const errText = `${res.error?.code ?? 'error'}: ${res.error?.message ?? 'unknown'} (bin: ${res.execPath ?? 'none'})`
-    log?.(`openAdvisorPanel failed -> ${errText}`)
-    return { ok: false, error: res.error?.message || errText }
+    lastError = res.error?.message || errText
+    log?.(`openAdvisorPanel attempt (${key}) failed -> ${errText}`)
+    if (res.error?.code === 'no_workspace') {
+      break
+    }
   }
-  log?.(`openAdvisorPanel succeeded -> ${pluginKey}/${panelId}`)
-  return { ok: true }
+
+  // Clear cached key in case the plugin was reinstalled under a different publisher
+  cachedPluginKey = null
+  return { ok: false, error: lastError }
 }
 
 function sleep(ms: number, signal?: AbortSignal): Promise<void> {
@@ -255,41 +292,66 @@ export async function runOrcaAgent(
 ): Promise<ProviderResponse> {
   const agentId = req.orcaAgent?.trim() || 'codex'
   const promptText = buildOrcaAgentPrompt(req)
-
-  const launchArgs = [
-    'agent',
-    'launch',
-    '--agent',
-    agentId,
-    '--worktree',
-    req.cwd ? `path:${req.cwd}` : 'active'
-  ]
-
   const trimmedModel = req.model.trim()
-  if (trimmedModel) {
-    launchArgs.push('--model', trimmedModel)
-    if (req.reasoningEffort && req.reasoningEffort !== 'default') {
-      launchArgs.push('--effort', req.reasoningEffort)
+  let sessionId: string | null = null
+
+  // Prefer the Orca Host API `agent.launch` (declared under `agent:launch` capability) when
+  // no explicit CLI-only --model/--effort overrides are needed; fall back to `orca agent launch`.
+  if (!trimmedModel && req.hostLaunchAgent && req.hostListAgents) {
+    try {
+      const launched = await req.hostLaunchAgent({ agent: agentId, prompt: promptText })
+      if (launched?.terminalId) {
+        const lookupDeadline = Date.now() + 15_000
+        while (Date.now() < lookupDeadline) {
+          const agents = await req.hostListAgents().catch(() => [])
+          const matched = agents.find((a) => a.terminalId === launched.terminalId)
+          if (matched?.sessionId) {
+            sessionId = matched.sessionId
+            break
+          }
+          await sleep(600, signal)
+        }
+      }
+    } catch {
+      // Fall back to CLI launch below if host agent.launch is unavailable
     }
   }
-  launchArgs.push('--prompt', promptText)
 
-  const launchRes = await runOrcaJson(launchArgs, {
-    signal,
-    timeoutMs: LAUNCH_TIMEOUT_MS
-  })
-
-  if (!launchRes.ok) {
-    throw new Error(
-      launchRes.error?.message || `Failed to launch Orca agent "${agentId}".`
-    )
-  }
-
-  const sessionId = extractSessionId(launchRes.result)
   if (!sessionId) {
-    throw new Error(
-      `Orca launched "${agentId}" without returning an orcaSessionId. Check that a workspace is active in Orca.`
-    )
+    const launchArgs = [
+      'agent',
+      'launch',
+      '--agent',
+      agentId,
+      '--worktree',
+      req.cwd ? `path:${req.cwd}` : 'active'
+    ]
+
+    if (trimmedModel) {
+      launchArgs.push('--model', trimmedModel)
+      if (req.reasoningEffort && req.reasoningEffort !== 'default') {
+        launchArgs.push('--effort', req.reasoningEffort)
+      }
+    }
+    launchArgs.push('--prompt', promptText)
+
+    const launchRes = await runOrcaJson(launchArgs, {
+      signal,
+      timeoutMs: LAUNCH_TIMEOUT_MS
+    })
+
+    if (!launchRes.ok) {
+      throw new Error(
+        launchRes.error?.message || `Failed to launch Orca agent "${agentId}".`
+      )
+    }
+
+    sessionId = extractSessionId(launchRes.result)
+    if (!sessionId) {
+      throw new Error(
+        `Orca launched "${agentId}" without returning an orcaSessionId. Check that a workspace is active in Orca.`
+      )
+    }
   }
 
   const normalizedId = sessionId.startsWith('orca_session_id:')
